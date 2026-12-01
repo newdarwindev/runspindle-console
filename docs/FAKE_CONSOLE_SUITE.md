@@ -93,3 +93,52 @@ No screenshots, screenshot baselines or paused PR #33 assets are imported by thi
 work. No live KasmVNC/native/browser integration, durable UI state, production
 authority backend or deployment is qualified by these fixtures. Scaffold/status
 checks remain distinct from actual component and browser assertions.
+
+## Strix synthetic UI and build lanes
+
+Use the reviewed Console npm cache archive used by required validation. With
+`CONSOLE_UI_ARCHIVE` pointing to that archive and `CONSOLE_CHROME` pointing to
+the previously qualified, sandboxed Chrome binary, run from a disposable source
+checkout:
+
+```sh
+set -eu
+stage=$(mktemp -d)
+trap 'rm -rf -- "$stage"' EXIT
+printf '%s  %s\n' d208a9d34bebc3460dd9d18a2405d3a7a1b2e7dac4cadb5eb093db8c958e3494 \
+  "$CONSOLE_UI_ARCHIVE" | sha256sum --check -
+mkdir "$stage/npm"
+tar -xzf "$CONSOLE_UI_ARCHIVE" --no-same-owner --no-same-permissions -C "$stage/npm"
+npm --prefix ui ci --cache "$stage/npm" --offline --ignore-scripts --no-audit --no-fund
+python3 tools/check_scaffold.py
+timeout 60s node ui/build.mjs "$stage/ui"
+timeout 90s node ui/check-fixture-browser.mjs "$CONSOLE_CHROME"
+timeout 90s node ui/check-task-browser.cjs "$stage/ui" "$CONSOLE_CHROME"
+```
+
+The fixture browser exercises the actual fixture renderer, stream projection and
+passive resource lifecycle using the existing issue #1 fake server. Seed 1 and
+the fixed clock at 1000 drive an older replay, a newer observation, a takeover
+grant, a fresh passive admission, a revocation and a task switch. The DOM score
+checks the rendered revision, bound task and native desktop and removal of the
+old frame. The input and effects score checks trusted keyboard events, attempted
+and admitted requests, exact input identities and disposable viewer resources.
+The browser uses local files, an offline context and a sandbox. A missing
+browser, setup error, failed score or unexpected network request fails the run.
+
+`console-ci` covers scaffold and component/negative fixtures. `console-build`
+builds the synthetic distribution and records the file digests using the pinned
+cache. Both need the corresponding approved per-attempt Strix routes.
+`python3 tools/acceptance_gate.py console-build` still exits 78 for product
+acceptance. The synthetic results are supporting evidence for Console
+[#9](https://github.com/newdarwindev/runspindle-console/issues/9),
+[#10](https://github.com/newdarwindev/runspindle-console/issues/10) and
+[#11](https://github.com/newdarwindev/runspindle-console/issues/11).
+Live stream, browser accessibility review and real desktop qualification remain
+tracked in those issues.
+
+Use the existing [Console #6 capture handoff](visual/capture-review-preflight.md)
+under the [Root #30 visual coverage plan](https://github.com/newdarwindev/runspindle/issues/30).
+[Root #29](https://github.com/newdarwindev/runspindle/issues/29) owns the separate
+paper and deck visual baselines. Rendered DOM checks and synthetic browser runs
+supply neither reviewer disposition nor live Console acceptance.

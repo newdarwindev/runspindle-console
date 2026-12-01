@@ -1,22 +1,34 @@
-# Planned contents: Production UI build after implementation; not implemented.
-# Current scope: explicit blocked gate, no product success claimed.
+---
+# Builds the implemented synthetic Console distribution. Product acceptance
+# remains fail-closed in tools/acceptance_gate.py.
 name: console-build
 on:
   push:
-    branches: [main]
-  workflow_dispatch:
+    branches: [main, 'ci/console-strix-*']
 permissions:
   contents: read
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: false
 jobs:
-  acceptance-blocked:
-    runs-on: [self-hosted, linux, x64, runspindle-isolated, strix]
+  synthetic-bundle:
+    name: console-build / synthetic bundle
+    runs-on: ["${{ format('runspindle-strix-direct-{0}-{1}-console-build', github.run_id, github.run_attempt) }}"]
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
           persist-credentials: false
-      - name: Require implementation and acceptance
-        run: python3 tools/acceptance_gate.py console-build
+      - name: Install locked Console UI dependencies offline
+        run: |
+          archive=/home/runner/preparation/console-ui-cache.tar.gz
+          printf '%s  %s\n' d208a9d34bebc3460dd9d18a2405d3a7a1b2e7dac4cadb5eb093db8c958e3494 "$archive" | sha256sum --check -
+          mkdir "$RUNNER_TEMP/console-npm"
+          tar -xzf "$archive" --no-same-owner --no-same-permissions -C "$RUNNER_TEMP/console-npm"
+          npm --prefix ui ci --cache "$RUNNER_TEMP/console-npm" --offline --ignore-scripts --no-audit --no-fund
+      - name: Test and build the synthetic Console UI
+        run: |
+          node --test ui/shell.test.mjs
+          node ui/build.mjs "$RUNNER_TEMP/console-ui"
+          cd "$RUNNER_TEMP/console-ui"
+          sha256sum index.html tasks.html app.js tasks.js style.css bundle-inputs.json THIRD_PARTY_LICENSES.txt

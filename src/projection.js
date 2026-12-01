@@ -649,6 +649,7 @@ function createScopedProjection(
       freshness,
       authority: record?.authority ?? "unknown",
       canExecute: false,
+      viewActive: !!ownedView?.close && !ownedView.invalidated,
       viewCleanup: views.cleanup(),
       viewLabel: !record?.viewUrl
         ? "View unavailable"

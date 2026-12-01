@@ -149,7 +149,12 @@ export function createStreamProjection(
         markCleanupUnknown();
       }
       if (current === session)
-        last = Object.freeze({ ...observed, status, freshness: "unknown" });
+        last = Object.freeze({
+          ...observed,
+          status,
+          freshness: "unknown",
+          viewActive: false,
+        });
       if (session.handle) {
         const handle = session.handle;
         session.handle = null;

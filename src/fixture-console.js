@@ -174,11 +174,11 @@ export function createFixtureConsole(root, { clock, maxAgeMs = 30 }) {
         ...callbacks,
         onEvent: (event) => {
           callbacks.onEvent(event);
-          projection?.update();
+          renderStream();
         },
         onDisconnect: () => {
           callbacks.onDisconnect();
-          projection?.update();
+          renderStream();
         },
       }),
     openPassive: (request, options) => {
@@ -197,14 +197,26 @@ export function createFixtureConsole(root, { clock, maxAgeMs = 30 }) {
       stream?.state().subscriptionCleanup === "unknown"
     );
   }
+  function renderStream() {
+    const state = stream?.state();
+    if (opened && !state?.viewActive) {
+      opened = false;
+      frame.textContent = cleanupUnknown()
+        ? "SIMULATED · viewer closure unconfirmed"
+        : "SIMULATED · viewer access ended";
+    }
+    projection?.update();
+    refreshAuthority();
+  }
   function buttons() {
+    const state = stream?.state();
     takeover.disabled = busy || !authority?.canTakeover || cleanupUnknown();
     release.disabled = busy || !authority?.canRelease || cleanupUnknown();
     open.disabled =
       busy ||
       opened ||
-      !stream ||
-      stream.state().status !== "ready" ||
+      state?.status !== "ready" ||
+      !state.record?.viewUrl ||
       cleanupUnknown();
     close.disabled = busy || !opened;
     refreshButton.disabled = disposed || !server;
@@ -383,8 +395,7 @@ export function createFixtureConsole(root, { clock, maxAgeMs = 30 }) {
       }),
     );
     if (token !== generation || disposed) return false;
-    projection?.update();
-    refreshAuthority();
+    renderStream();
     return true;
   }
   /** @param {FixtureServer} next */
@@ -469,7 +480,7 @@ export function createFixtureConsole(root, { clock, maxAgeMs = 30 }) {
     busy = true;
     buttons();
     try {
-      const admitted = await active.view();
+      const admitted = (await active.view()) && active.state().viewActive;
       if (token !== generation || disposed) return false;
       opened = admitted;
       frame.textContent = admitted

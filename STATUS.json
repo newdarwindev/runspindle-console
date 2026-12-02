@@ -26,6 +26,13 @@
     "issue_9": "partial_open",
     "live_runtime": "not_qualified"
   },
+  "revisioned_event_source": {
+    "implementation": "signed_descriptor_bound_subscription_candidate",
+    "evidence": "docs/REVISIONED_SOURCE.md",
+    "producer": "synthetic_test_only",
+    "runtime_mapping": "not_qualified",
+    "live_integration": "not_run"
+  },
   "runner_capacity": "unverified",
   "selected_source_migration": "partial",
   "shared_fixture_evidence": "docs/local-shared-fixture-tests.json",

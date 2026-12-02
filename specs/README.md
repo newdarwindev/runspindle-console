@@ -41,3 +41,7 @@ existing acceptance results or operational permissions.
 
 - [Retained local snapshot transport](retained-snapshot.md): pinned SQLite producer
   readback, bounded Node transport, unknown freshness and no execution authority.
+
+- [Authenticated revisioned source candidate](../docs/REVISIONED_SOURCE.md): a
+  descriptor-bound Stream adapter with signed source challenge and contiguous
+  revision replay. A qualified producer and runtime mapping remain pending.

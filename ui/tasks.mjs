@@ -37,6 +37,11 @@ const snapshots = new Map(
         key === "b"
           ? consoleScenarios.longIdentity + " " + consoleScenarios.hostileText
           : consoleScenarios.observation.label,
+      artifactId: `artifact-synthetic-${key}`,
+      artifactRevision: key === "a" ? 1 : 2,
+      artifactAcceptance: "accepted",
+      artifactDelivery: key === "a" ? "unknown" : "delivered",
+      deliveryOperation: `delivery-synthetic-${key}`,
       viewUrl: null,
     },
   ]),

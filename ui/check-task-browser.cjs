@@ -61,8 +61,12 @@ function expectedObservation(key) {
     observedAt: fresh ? "2001" : "1000",
     revision: "1",
     freshness: fresh ? "fresh" : "stale",
-    acceptance: "Unknown — not supplied by this projection",
-    delivery: "Unknown — not supplied by this projection",
+    artifactId: `artifact-synthetic-${key}`,
+    artifactRevision: fresh ? "1" : "2",
+    acceptance: "Reported accepted",
+    delivery: fresh
+      ? "Unknown · delivery-synthetic-a"
+      : "Reported delivered · delivery-synthetic-b",
   };
 }
 
@@ -198,8 +202,8 @@ async function check(directory, width, zoom) {
       ...unknownFields,
       label: "Unknown",
       freshness: "unknown",
-      acceptance: expectedObservation("a").acceptance,
-      delivery: expectedObservation("a").delivery,
+      acceptance: "Unknown — not supplied by this projection",
+      delivery: "Unknown — not supplied by this projection",
     });
     assert.deepEqual(unexpected, []);
     return await page.evaluate(() => ({

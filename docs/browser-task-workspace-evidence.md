@@ -88,3 +88,17 @@ and pinned static quality passed with zero new diagnostics.
 These are local DOM and keyboard results against synthetic snapshots. Manual
 accessibility review, visual-baseline approval and the runtime gates above
 remain open.
+
+## Artifact outcomes across task navigation
+
+The synthetic task snapshots include the artifact ID, revision and delivery
+operation. Task A reports acceptance with an unknown delivery outcome. Task B
+reports a previously delivered artifact from its stale observation. The browser
+check reads each field from the rendered page after task selection, Back and
+Forward. Navigating to an unknown task must clear both task-specific outcomes.
+
+Chrome 158.0.8127.89 on macOS passed the desktop, tablet, 390px and 320px
+checks. At native 200% zoom the desktop viewport measured 720 CSS pixels at
+DPR 2. The clipping and wrong-host controls still failed at their intended
+assertions. These snapshots remain synthetic. Independent visual review and
+the authenticated runtime event feed remain open.

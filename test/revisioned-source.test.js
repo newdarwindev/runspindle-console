@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { generateKeyPairSync, sign } from "node:crypto";
+import { createHash, generateKeyPairSync, sign } from "node:crypto";
 import { setImmediate } from "node:timers/promises";
 import { createRevisionedSource } from "../src/revisioned-source.js";
 
@@ -35,6 +35,9 @@ function fixture() {
       privateKey,
     ).toString("base64"),
   });
+  /** @param {any} value */
+  const digest = (value) =>
+    createHash("sha256").update(JSON.stringify(value.payload)).digest("hex");
   const records = new Map();
   /** @param {number} revision */
   const entry = (revision) =>
@@ -63,6 +66,7 @@ function fixture() {
       opens++;
       challenges.push(challenge);
       active = { onRecord, onDisconnect, onError };
+      const head = records.get(Math.max(...records.keys()));
       return {
         authorization: signed({
           version: 1,
@@ -71,6 +75,8 @@ function fixture() {
           identity,
           challenge: wrongAdmission ? "wrong" : challenge,
           afterRevision,
+          headRevision: head.payload.revision,
+          headDigest: digest(head),
         }),
         close() {
           closes++;
@@ -83,11 +89,12 @@ function fixture() {
       if (revoked) throw new Error("revoked");
       return records.get(Math.max(...records.keys()));
     },
-    /** @param {{afterRevision:number,throughRevision:number}} bounds */
-    async range({ afterRevision, throughRevision }) {
+    /** @param {{fromRevision:number,throughRevision:number}} bounds */
+    async range({ fromRevision, throughRevision }) {
       ranges++;
-      return Array.from({ length: throughRevision - afterRevision }, (_, i) =>
-        records.get(afterRevision + i + 1),
+      return Array.from(
+        { length: throughRevision - fromRevision + 1 },
+        (_, i) => records.get(fromRevision + i),
       ).filter(Boolean);
     },
   };
@@ -104,6 +111,7 @@ function fixture() {
   return {
     stream,
     signed,
+    digest,
     entry,
     records,
     transport,
@@ -126,6 +134,7 @@ test("signed source enters normal Stream subscription and reconciles every misse
   const f = fixture();
   assert.equal(await f.stream.connect(identity), true);
   assert.equal(f.stream.state().record.revision, 1);
+  f.records.set(2, f.entry(2));
   f.send(f.entry(2));
   assert.equal(f.stream.state().record.revision, 2);
   f.disconnect();
@@ -205,6 +214,59 @@ test("reconnect reauthorizes, rejects stale proof, and never promotes a forged h
   assert.equal(await forged.stream.connect(identity), false);
   assert.notEqual(forged.stream.state().status, "ready");
   forged.stream.dispose();
+});
+
+test("fresh admission cannot promote a reusable older signed head", async () => {
+  const f = fixture();
+  f.records.set(2, f.entry(2));
+  const old = f.records.get(1);
+  f.transport.snapshot = async () => old;
+  assert.equal(await f.stream.connect(identity), false);
+  assert.notEqual(f.stream.state().status, "ready");
+  assert.equal(f.counts().ranges, 0);
+  f.stream.dispose();
+});
+
+test("same revision with different valid signed bytes fails live and across reconnect", async () => {
+  /** @param {ReturnType<typeof fixture>} f */
+  const altered = (f) =>
+    f.signed({
+      ...f.entry(1).payload,
+      projection: { ...projection(1), label: "replacement" },
+    });
+  const live = fixture();
+  assert.equal(await live.stream.connect(identity), true);
+  live.send(altered(live));
+  assert.notEqual(live.stream.state().status, "ready");
+  live.stream.dispose();
+  const replay = fixture();
+  assert.equal(await replay.stream.connect(identity), true);
+  replay.disconnect();
+  replay.records.set(1, altered(replay));
+  assert.equal(await replay.stream.connect(identity), false);
+  assert.equal(replay.counts().ranges, 1);
+  assert.notEqual(replay.stream.state().status, "ready");
+  replay.stream.dispose();
+});
+
+test("a transport cannot mutate a verified event while snapshot is pending", async () => {
+  const f = fixture();
+  /** @type {((value:any)=>void)|undefined} */
+  let release;
+  f.transport.snapshot = () =>
+    new Promise((resolve) => {
+      release = resolve;
+    });
+  const connecting = f.stream.connect(identity);
+  await setImmediate();
+  const event = f.entry(2);
+  f.send(event);
+  event.payload.projection.label = "mutated-after-callback";
+  release?.(f.entry(1));
+  assert.equal(await connecting, true);
+  assert.equal(f.stream.state().record.revision, 2);
+  assert.equal(f.stream.state().record.label, "revision-2");
+  f.stream.dispose();
 });
 
 test("duplicate delivery is inert; bounded pending records reject overflow", async () => {

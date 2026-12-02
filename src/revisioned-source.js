@@ -1,5 +1,5 @@
 // Trusted descriptor, untrusted signed records. No producer or network transport is installed.
-import { createPublicKey, randomBytes, verify } from "node:crypto";
+import { createHash, createPublicKey, randomBytes, verify } from "node:crypto";
 import { createStreamProjection } from "./stream.js";
 
 /** @param {unknown} value */
@@ -66,13 +66,25 @@ export function createRevisionedSource({
   let current = null;
   /** @type {number|null} */
   let lastAccepted = null;
+  /** @type {string|null} */
+  let lastAcceptedDigest = null;
   function remember() {
     const revision = stream.state().record?.revision;
+    const digest = current?.digests.get(revision);
     if (
       Number.isSafeInteger(revision) &&
-      (lastAccepted === null || revision > lastAccepted)
-    )
+      digest &&
+      (lastAccepted === null || revision >= lastAccepted)
+    ) {
       lastAccepted = revision;
+      lastAcceptedDigest = digest;
+    }
+  }
+  /** @param {number} revision @param {string} digest */
+  function retainDigest(revision, digest) {
+    current.digests.set(revision, digest);
+    while (current.digests.size > 257)
+      current.digests.delete(current.digests.keys().next().value);
   }
   /** @param {string} kind @param {Record<string,any>} fields */
   const payload = (kind, fields) => ({
@@ -84,20 +96,27 @@ export function createRevisionedSource({
   });
   /** @param {any} signed @param {any} expected */
   function authenticate(signed, expected) {
+    const serialized = JSON.stringify(signed?.payload);
+    const bytes =
+      typeof serialized === "string" ? Buffer.from(serialized) : null;
     if (
       !signed ||
       typeof signed !== "object" ||
       typeof signed.signature !== "string" ||
+      signed.signature.length !== 88 ||
       !/^[A-Za-z0-9+/]+={0,2}$/.test(signed.signature) ||
-      !same(signed.payload, expected) ||
-      !verify(
-        null,
-        Buffer.from(JSON.stringify(expected)),
-        key,
-        Buffer.from(signed.signature, "base64"),
-      )
+      bytes === null ||
+      bytes.length > 16384 ||
+      serialized !== JSON.stringify(expected) ||
+      !verify(null, bytes, key, Buffer.from(signed.signature, "base64"))
     )
       throw new Error("source authentication failed");
+    // Detach the validated bytes from a transport-owned mutable object before
+    // they can enter Stream's asynchronous snapshot/event buffer.
+    return {
+      value: JSON.parse(bytes.toString("utf8")),
+      digest: createHash("sha256").update(bytes).digest("hex"),
+    };
   }
   /** @param {any} signed */
   function record(signed) {
@@ -114,14 +133,18 @@ export function createRevisionedSource({
       value.projection.evidenceClass !== evidenceClass
     )
       throw new Error("invalid source record");
-    authenticate(
+    const verified = authenticate(
       signed,
       payload("record", {
         revision: value.revision,
         projection: value.projection,
       }),
     );
-    return { ...value.projection, version: 1, identity: selected };
+    return {
+      update: { ...verified.value.projection, version: 1, identity: selected },
+      revision: verified.value.revision,
+      digest: verified.digest,
+    };
   }
   const stream = createStreamProjection({
     clock,
@@ -132,13 +155,16 @@ export function createRevisionedSource({
       // Cursor is what the projection actually retained, never merely a
       // transport callback that could later fail projection validation.
       const afterRevision = lastAccepted;
-      const session = {
+      const session = /** @type {any} */ ({
         callbacks,
         pending: /** @type {any[]} */ ([]),
+        digests: new Map(),
         ready: false,
         revision: afterRevision,
+        digest: lastAcceptedDigest,
+        authorizedHead: null,
         closed: false,
-      };
+      });
       current = session;
       const fail = () => {
         if (!session.closed) {
@@ -146,7 +172,6 @@ export function createRevisionedSource({
           callbacks.onError();
         }
       };
-      const admission = payload("admission", { challenge, afterRevision });
       const handle = await transport.open({
         identity: selected,
         challenge,
@@ -164,10 +189,17 @@ export function createRevisionedSource({
               const revision = session.revision;
               if (revision === null)
                 throw new Error("source cursor unavailable");
-              if (next.revision <= revision) return;
+              if (next.revision < revision) return;
+              if (next.revision === revision) {
+                if (next.digest !== session.digest)
+                  throw new Error("source revision conflict");
+                return;
+              }
               if (next.revision !== revision + 1) throw new Error("source gap");
               session.revision = next.revision;
-              callbacks.onEvent(next);
+              session.digest = next.digest;
+              retainDigest(next.revision, next.digest);
+              callbacks.onEvent(next.update);
             }
           } catch {
             fail();
@@ -182,7 +214,27 @@ export function createRevisionedSource({
       try {
         if (!handle || typeof handle.close !== "function")
           throw new Error("source handle missing");
-        authenticate(handle.authorization, admission);
+        const admitted = handle.authorization?.payload;
+        if (
+          !Number.isSafeInteger(admitted?.headRevision) ||
+          admitted.headRevision < 0 ||
+          typeof admitted.headDigest !== "string" ||
+          !/^[a-f0-9]{64}$/.test(admitted.headDigest)
+        )
+          throw new Error("invalid admitted head");
+        authenticate(
+          handle.authorization,
+          payload("admission", {
+            challenge,
+            afterRevision,
+            headRevision: admitted.headRevision,
+            headDigest: admitted.headDigest,
+          }),
+        );
+        session.authorizedHead = {
+          revision: admitted.headRevision,
+          digest: admitted.headDigest,
+        };
       } catch (error) {
         try {
           handle?.close?.();
@@ -206,39 +258,58 @@ export function createRevisionedSource({
       const head = record(
         await transport.snapshot({ identity: selected, signal }),
       );
+      if (
+        head.revision !== session.authorizedHead?.revision ||
+        head.digest !== session.authorizedHead?.digest
+      )
+        throw new Error("source head not admitted");
       const from = session.revision;
       if (from !== null) {
         if (head.revision < from || head.revision - from > 256)
           throw new Error("source retention unavailable");
         const entries = await transport.range({
           identity: selected,
-          afterRevision: from,
+          fromRevision: from,
           throughRevision: head.revision,
           signal,
         });
-        if (!Array.isArray(entries) || entries.length !== head.revision - from)
+        if (
+          !Array.isArray(entries) ||
+          entries.length !== head.revision - from + 1
+        )
           throw new Error("source gap");
         let expected = from;
         for (const signed of entries) {
           const next = record(signed);
-          if (next.revision !== ++expected) throw new Error("source gap");
+          if (next.revision !== expected++) throw new Error("source gap");
+          if (next.revision === from && next.digest !== lastAcceptedDigest)
+            throw new Error("source prior revision conflict");
         }
-        if (entries.length && !same(record(entries.at(-1)), head))
+        if (record(entries.at(-1)).digest !== head.digest)
           throw new Error("source head conflict");
       }
       if (current !== session || signal.aborted)
         throw new Error("source superseded");
       session.revision = head.revision;
+      session.digest = head.digest;
+      retainDigest(head.revision, head.digest);
       session.ready = true;
       for (const next of session.pending) {
-        if (next.revision <= session.revision) continue;
+        if (next.revision < session.revision) continue;
+        if (next.revision === session.revision) {
+          if (next.digest !== session.digest)
+            throw new Error("source revision conflict");
+          continue;
+        }
         if (next.revision !== session.revision + 1)
           throw new Error("source gap");
         session.revision = next.revision;
-        session.callbacks.onEvent(next);
+        session.digest = next.digest;
+        retainDigest(next.revision, next.digest);
+        session.callbacks.onEvent(next.update);
       }
       session.pending.length = 0;
-      return head;
+      return head.update;
     },
   });
   return Object.freeze({

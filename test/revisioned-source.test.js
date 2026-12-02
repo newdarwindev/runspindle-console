@@ -162,6 +162,8 @@ test("missing retained transition and live gap fail closed on reconnect", async 
   f.records.set(3, f.entry(3));
   assert.equal(await f.stream.connect(identity), false);
   assert.notEqual(f.stream.state().status, "ready");
+  assert.equal(f.stream.state().reason, "gap");
+  assert.deepEqual(f.stream.verifiedReplay(), []);
   assert.equal(f.counts().ranges, 1);
   f.stream.dispose();
   const live = fixture();

@@ -58,3 +58,9 @@ outbound traffic. The pinned static quality gate passed with zero new
 diagnostics under Python 3.12.16; its Python 3.15 wheel closure was unavailable
 offline. Scaffold and `git diff --check` passed. These checks exercise synthetic
 source authentication, not an installed producer.
+
+For an incomplete inclusive replay the Stream state reports status `error` with
+reason `gap`. A later open resumes from the last accepted projection. The read-only
+`verifiedReplay()` receipt contains task, revision and exact signed-payload digest
+for each entry of the last authenticated contiguous range for this subscription.
+The separate head snapshot and live events are outside this receipt.

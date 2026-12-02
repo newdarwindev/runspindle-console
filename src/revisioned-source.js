@@ -68,6 +68,8 @@ export function createRevisionedSource({
   let lastAccepted = null;
   /** @type {string|null} */
   let lastAcceptedDigest = null;
+  /** @type {ReadonlyArray<Readonly<{task:string,revision:number,digest:string}>>} */
+  let replay = Object.freeze([]);
   function remember() {
     const revision = stream.state().record?.revision;
     const digest = current?.digests.get(revision);
@@ -166,6 +168,7 @@ export function createRevisionedSource({
         closed: false,
       });
       current = session;
+      replay = Object.freeze([]);
       const fail = () => {
         if (!session.closed) {
           remember();
@@ -273,20 +276,36 @@ export function createRevisionedSource({
           throughRevision: head.revision,
           signal,
         });
+        if (current !== session || signal.aborted)
+          throw new Error("source superseded");
+        const gap = () => {
+          session.callbacks.onError("gap");
+          throw new Error("source gap");
+        };
         if (
           !Array.isArray(entries) ||
           entries.length !== head.revision - from + 1
         )
-          throw new Error("source gap");
+          gap();
+        const verified = [];
         let expected = from;
         for (const signed of entries) {
           const next = record(signed);
-          if (next.revision !== expected++) throw new Error("source gap");
+          if (next.revision !== expected++) gap();
           if (next.revision === from && next.digest !== lastAcceptedDigest)
             throw new Error("source prior revision conflict");
+          verified.push(
+            Object.freeze({
+              task: selected.task,
+              revision: next.revision,
+              digest: next.digest,
+            }),
+          );
         }
-        if (record(entries.at(-1)).digest !== head.digest)
+        if (verified.at(-1)?.digest !== head.digest)
           throw new Error("source head conflict");
+        if (current === session && !signal.aborted)
+          replay = Object.freeze(verified);
       }
       if (current !== session || signal.aborted)
         throw new Error("source superseded");
@@ -323,5 +342,6 @@ export function createRevisionedSource({
       stream.dispose();
     },
     source: () => source,
+    verifiedReplay: () => replay,
   });
 }

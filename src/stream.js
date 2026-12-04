@@ -120,8 +120,8 @@ export function createStreamProjection(
     }
   }
 
-  /** @param {Session} session @param {string} status */
-  function stop(session, status) {
+  /** @param {Session} session @param {string} status @param {"gap"|null} reason */
+  function stop(session, status, reason = null) {
     if (session.closed) return;
     session.closed = true;
     // Abort listeners, passive cleanup and handle.close are trusted callbacks
@@ -152,6 +152,7 @@ export function createStreamProjection(
         last = Object.freeze({
           ...observed,
           status,
+          ...(reason && { reason }),
           freshness: "unknown",
           viewActive: false,
         });
@@ -299,8 +300,9 @@ export function createStreamProjection(
           onDisconnect: () => {
             if (active()) stop(session, "offline");
           },
-          onError: () => {
-            if (active()) stop(session, "error");
+          onError: (reason) => {
+            if (active())
+              stop(session, "error", reason === "gap" ? "gap" : null);
           },
         });
         if (!handle || typeof handle.close !== "function") {

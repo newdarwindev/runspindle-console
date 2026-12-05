@@ -11,8 +11,8 @@ source = (root / "src/projection.js").read_text()
 tests = (root / "test/projection.test.js").read_text()
 mutations = {
     "duplicate_revision": (
-        "update.revision <= record.revision",
-        "update.revision < record.revision",
+        "update.revision > record.revision",
+        "update.revision >= record.revision",
     ),
     "wrong_identity": ("!sameIdentity(target, incoming) ||", "false ||"),
     "unknown_is_fresh": ('let freshness = "unknown";', 'let freshness = "fresh";'),

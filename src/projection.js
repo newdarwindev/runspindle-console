@@ -145,6 +145,83 @@ function sameIdentity(left, right) {
   return ID_KEYS.every((key) => left[key] === right[key]);
 }
 
+/** @param {any} update */
+function validUpdate(update) {
+  if (
+    update.version !== 1 ||
+    !Number.isSafeInteger(update.revision) ||
+    update.revision < 0
+  )
+    return false;
+  if (
+    !STATES.has(update.connection) ||
+    !AUTHORITY.has(update.authority) ||
+    !EVIDENCE.has(update.evidenceClass)
+  )
+    return false;
+  if (
+    update.observedAt !== null &&
+    (!Number.isSafeInteger(update.observedAt) || update.observedAt < 0)
+  )
+    return false;
+  if (
+    typeof update.label !== "string" ||
+    update.label.length > 4096 ||
+    typeof update.simulated !== "boolean"
+  )
+    return false;
+  if (update.simulated && update.evidenceClass !== "synthetic_component")
+    return false;
+  return (
+    update.evidenceClass !== "retained_local" ||
+    (update.observedAt === null &&
+      update.connection === "unknown" &&
+      update.authority === "unknown" &&
+      !update.simulated &&
+      (update.viewUrl === null || update.viewUrl === undefined))
+  );
+}
+
+/** @param {any} update @param {Readonly<ProjectionRecord>|null} record */
+function newerObservation(update, record) {
+  return (
+    !record ||
+    (update.revision > record.revision &&
+      (update.observedAt === null ||
+        record.observedAt === null ||
+        update.observedAt >= record.observedAt))
+  );
+}
+
+/** @param {Readonly<ProjectionRecord>|null} previous @param {Readonly<ProjectionRecord>} current */
+function shouldReleaseView(previous, current) {
+  return (
+    !!previous &&
+    (previous.viewUrl !== current.viewUrl ||
+      previous.simulated !== current.simulated ||
+      previous.evidenceClass !== current.evidenceClass ||
+      previous.authority !== current.authority ||
+      current.connection !== "online" ||
+      current.observedAt === null ||
+      current.gap)
+  );
+}
+
+/** @param {string} phase @param {Readonly<ProjectionRecord>|null} record @param {string} freshness */
+function observationStatus(phase, record, freshness) {
+  if (phase !== "ready") return phase;
+  if (record?.connection === "unsupported") return "unsupported";
+  if (record?.connection === "offline") return "offline";
+  if (
+    record?.connection === "unknown" ||
+    record?.gap ||
+    freshness === "unknown"
+  )
+    return "unknown";
+  if (freshness === "stale") return "stale";
+  return "ready";
+}
+
 /** @param {unknown} value @param {readonly string[]} allowedOrigins */
 export function safeViewUrl(value, allowedOrigins) {
   try {
@@ -175,7 +252,7 @@ export function escapeText(value) {
         ">": "&gt;",
         '"': "&quot;",
         "'": "&#39;",
-      })[character],
+      })[character]
   );
 }
 
@@ -332,7 +409,7 @@ function createPassiveOwner() {
             unknown = true;
             slot = null;
           }
-        },
+        }
       );
   }
   async function reconcile() {
@@ -439,13 +516,13 @@ export function createProjectionFactory(options = {}) {
       () =>
         createScopedProjection(
           { ...options, allowedViewOrigins: viewOrigins },
-          views,
+          views
         ),
       {
         viewCleanup: views.cleanup,
         reconcileViewCleanup: views.reconcile,
-      },
-    ),
+      }
+    )
   );
 }
 
@@ -464,7 +541,7 @@ function createScopedProjection(
     maxAgeMs = 30_000,
     viewOpenTimeoutMs = 5000,
   } = {},
-  views,
+  views
 ) {
   if (
     typeof clock !== "function" ||
@@ -481,7 +558,7 @@ function createScopedProjection(
   if (
     !Array.isArray(allowedViewOrigins) ||
     allowedViewOrigins.some(
-      (origin) => safeViewUrl(origin, [origin]) !== `${origin}/`,
+      (origin) => safeViewUrl(origin, [origin]) !== `${origin}/`
     )
   )
     throw new TypeError("invalid allowed origins");
@@ -523,45 +600,8 @@ function createScopedProjection(
     }
     if (
       !sameIdentity(target, incoming) ||
-      update.version !== 1 ||
-      !Number.isSafeInteger(update.revision) ||
-      update.revision < 0
-    )
-      return false;
-    if (
-      !STATES.has(update.connection) ||
-      !AUTHORITY.has(update.authority) ||
-      !EVIDENCE.has(update.evidenceClass)
-    )
-      return false;
-    if (
-      update.observedAt !== null &&
-      (!Number.isSafeInteger(update.observedAt) || update.observedAt < 0)
-    )
-      return false;
-    if (
-      typeof update.label !== "string" ||
-      update.label.length > 4096 ||
-      typeof update.simulated !== "boolean"
-    )
-      return false;
-    if (update.simulated && update.evidenceClass !== "synthetic_component")
-      return false;
-    if (
-      update.evidenceClass === "retained_local" &&
-      (update.observedAt !== null ||
-        update.connection !== "unknown" ||
-        update.authority !== "unknown" ||
-        update.simulated ||
-        (update.viewUrl !== null && update.viewUrl !== undefined))
-    )
-      return false;
-    if (
-      record &&
-      (update.revision <= record.revision ||
-        (update.observedAt !== null &&
-          record.observedAt !== null &&
-          update.observedAt < record.observedAt))
+      !validUpdate(update) ||
+      !newerObservation(update, record)
     )
       return false;
     const artifact = artifactObservation(update, incoming);
@@ -584,17 +624,7 @@ function createScopedProjection(
       ...artifact,
     });
     phase = "ready";
-    if (
-      previous &&
-      (previous.viewUrl !== record.viewUrl ||
-        previous.simulated !== record.simulated ||
-        previous.evidenceClass !== record.evidenceClass ||
-        previous.authority !== record.authority ||
-        record.connection !== "online" ||
-        record.observedAt === null ||
-        record.gap)
-    )
-      releaseView();
+    if (shouldReleaseView(previous, record)) releaseView();
     return true;
   }
   function state() {
@@ -625,23 +655,7 @@ function createScopedProjection(
       if (record !== observed || generation !== selectedGeneration)
         freshness = "unknown";
     }
-    const status =
-      phase !== "ready"
-        ? phase
-        : /** @type {Readonly<ProjectionRecord>} */ (record).connection ===
-            "unsupported"
-          ? "unsupported"
-          : /** @type {Readonly<ProjectionRecord>} */ (record).connection ===
-              "offline"
-            ? "offline"
-            : /** @type {Readonly<ProjectionRecord>} */ (record).connection ===
-                  "unknown" ||
-                /** @type {Readonly<ProjectionRecord>} */ (record).gap ||
-                freshness === "unknown"
-              ? "unknown"
-              : freshness === "stale"
-                ? "stale"
-                : "ready";
+    const status = observationStatus(phase, record, freshness);
     return Object.freeze({
       status,
       identity: target,
@@ -654,8 +668,8 @@ function createScopedProjection(
       viewLabel: !record?.viewUrl
         ? "View unavailable"
         : record.simulated
-          ? "Simulated view — synthetic component evidence"
-          : "View source unverified — adapter qualification required",
+        ? "Simulated view — synthetic component evidence"
+        : "View source unverified — adapter qualification required",
     });
   }
   async function refresh() {
@@ -670,45 +684,26 @@ function createScopedProjection(
       request = ++latestRequest;
     pendingRead = controller;
     phase = "loading";
+    const requestIsCurrent = () =>
+      !controller.signal.aborted &&
+      !disposed &&
+      expectedGeneration === generation &&
+      request === latestRequest;
     try {
       previousRead?.abort();
-      if (
-        controller.signal.aborted ||
-        disposed ||
-        expectedGeneration !== generation ||
-        request !== latestRequest
-      )
-        return false;
+      if (!requestIsCurrent()) return false;
       const update = await readSnapshot(target, { signal: controller.signal });
-      if (
-        controller.signal.aborted ||
-        disposed ||
-        expectedGeneration !== generation ||
-        request !== latestRequest
-      )
-        return false;
+      if (!requestIsCurrent()) return false;
       if (update === null) {
         phase = record ? "ready" : "empty";
         return true;
       }
       const accepted = merge(update, { snapshot: true });
-      if (
-        controller.signal.aborted ||
-        disposed ||
-        expectedGeneration !== generation ||
-        request !== latestRequest
-      )
-        return false;
+      if (!requestIsCurrent()) return false;
       phase = record ? "ready" : "error";
       return accepted;
     } catch {
-      if (
-        !controller.signal.aborted &&
-        !disposed &&
-        expectedGeneration === generation &&
-        request === latestRequest
-      )
-        phase = "error";
+      if (requestIsCurrent()) phase = "error";
       return false;
     } finally {
       if (pendingRead === controller) pendingRead = null;
@@ -762,7 +757,7 @@ function createScopedProjection(
           simulated: /** @type {Readonly<ProjectionRecord>} */ (record)
             .simulated,
         }),
-        { signal: controller.signal },
+        { signal: controller.signal }
       );
       if (!views.acquired(token, opened)) return false;
       // The injected clock can reenter selection/disposal while computing state.

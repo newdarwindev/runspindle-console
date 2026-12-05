@@ -252,7 +252,7 @@ export function escapeText(value) {
         ">": "&gt;",
         '"': "&quot;",
         "'": "&#39;",
-      })[character]
+      })[character],
   );
 }
 
@@ -409,7 +409,7 @@ function createPassiveOwner() {
             unknown = true;
             slot = null;
           }
-        }
+        },
       );
   }
   async function reconcile() {
@@ -516,13 +516,13 @@ export function createProjectionFactory(options = {}) {
       () =>
         createScopedProjection(
           { ...options, allowedViewOrigins: viewOrigins },
-          views
+          views,
         ),
       {
         viewCleanup: views.cleanup,
         reconcileViewCleanup: views.reconcile,
-      }
-    )
+      },
+    ),
   );
 }
 
@@ -541,7 +541,7 @@ function createScopedProjection(
     maxAgeMs = 30_000,
     viewOpenTimeoutMs = 5000,
   } = {},
-  views
+  views,
 ) {
   if (
     typeof clock !== "function" ||
@@ -558,7 +558,7 @@ function createScopedProjection(
   if (
     !Array.isArray(allowedViewOrigins) ||
     allowedViewOrigins.some(
-      (origin) => safeViewUrl(origin, [origin]) !== `${origin}/`
+      (origin) => safeViewUrl(origin, [origin]) !== `${origin}/`,
     )
   )
     throw new TypeError("invalid allowed origins");
@@ -668,8 +668,8 @@ function createScopedProjection(
       viewLabel: !record?.viewUrl
         ? "View unavailable"
         : record.simulated
-        ? "Simulated view — synthetic component evidence"
-        : "View source unverified — adapter qualification required",
+          ? "Simulated view — synthetic component evidence"
+          : "View source unverified — adapter qualification required",
     });
   }
   async function refresh() {
@@ -757,7 +757,7 @@ function createScopedProjection(
           simulated: /** @type {Readonly<ProjectionRecord>} */ (record)
             .simulated,
         }),
-        { signal: controller.signal }
+        { signal: controller.signal },
       );
       if (!views.acquired(token, opened)) return false;
       // The injected clock can reenter selection/disposal while computing state.

@@ -43,6 +43,10 @@
   "stream_evidence": "docs/stream-coordination-evidence.json",
   "task_navigation": "partial_synthetic_dom_history_shell",
   "task_navigation_evidence": "docs/task-navigation-evidence.json",
+  "issue_68_vision_review": {
+    "evidence": "docs/issue-68-review-state.md",
+    "status": "public_scope_and_static_integrity_passed_private_source_map_and_current_visual_review_pending"
+  },
   "passive_server_revocation": {
     "evidence": "docs/server-passive-revocation-evidence.json",
     "status": "locally_tested_authenticated_loopback_component",

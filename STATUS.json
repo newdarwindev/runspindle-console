@@ -43,6 +43,10 @@
   "stream_evidence": "docs/stream-coordination-evidence.json",
   "task_navigation": "partial_synthetic_dom_history_shell",
   "task_navigation_evidence": "docs/task-navigation-evidence.json",
+  "issue_66_browser_matrix": {
+    "evidence": "docs/issue-66-browser-matrix.md",
+    "status": "local_browser_matrix_passed_visual_baseline_and_independent_accessibility_review_pending"
+  },
   "passive_server_revocation": {
     "evidence": "docs/server-passive-revocation-evidence.json",
     "status": "locally_tested_authenticated_loopback_component",

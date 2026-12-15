@@ -13,6 +13,7 @@ const { tmpdir } = require("node:os");
 const { join, resolve } = require("node:path");
 const { pathToFileURL } = require("node:url");
 const { chromium } = require("playwright");
+const { expect } = require("playwright/test");
 const {
   validateFocusOutline,
   validatePair,
@@ -143,6 +144,10 @@ async function check(directory, width, zoom) {
     const show = async (key) => {
       await waitForProjection(`task-${key}`, key === "a" ? "ready" : "stale");
       await checkFields(expectedObservation(key));
+      await expect(key === "a" ? a : b).toHaveAccessibleDescription(
+        key === "a" ? "Status: ready" : "Status: stale",
+      );
+      await expect(key === "a" ? b : a).toHaveAccessibleDescription("");
     };
 
     await show("a");
@@ -197,6 +202,8 @@ async function check(directory, width, zoom) {
     await page.evaluate(() => history.forward());
     await waitForProjection("Unknown", "unknown");
     assert.equal(await nav.locator('[aria-current="page"]').count(), 0);
+    await expect(a).toHaveAccessibleDescription("");
+    await expect(b).toHaveAccessibleDescription("");
     const unknownFields = Object.fromEntries(
       Object.keys(expectedObservation("a")).map((field) => [field, "Unknown"]),
     );

@@ -127,6 +127,65 @@ test("navigation uses real stream with DOM/history doubles; back/forward fence s
   assert.equal(f.counts().closeCount, 4);
 });
 
+test("only the current task describes its own status through focus and late replies", async () => {
+  const f = setup();
+  const other = setup();
+  const status = f.root.querySelector('[aria-live="polite"]');
+  const id = status.getAttribute("id");
+  assert.ok(id);
+  assert.notEqual(
+    other.root.querySelector('[aria-live="polite"]').getAttribute("id"),
+    id,
+  );
+  other.navigator.dispose();
+  const a = f.root.querySelector('[data-task-key="a"]');
+  const b = f.root.querySelector('[data-task-key="b"]');
+  const first = f.navigator.navigate("a");
+  await tick();
+  f.settle(0);
+  assert.equal(await first, true);
+  assert.equal(status.textContent, "Status: ready");
+  assert.equal(a.getAttribute("aria-describedby"), id);
+  assert.equal(
+    b.getAttribute("aria-describedby"),
+    "",
+    "inactive task must not describe the selected observation",
+  );
+
+  let atFocus = "";
+  const focus = b.focus.bind(b);
+  b.focus = () => {
+    atFocus = status.textContent;
+    focus();
+  };
+  const pending = f.navigator.navigate("b");
+  assert.match(
+    atFocus,
+    /^Status: (unknown|loading)$/,
+    "focus must not expose the prior ready observation",
+  );
+  assert.equal(a.getAttribute("aria-describedby"), "");
+  assert.equal(b.getAttribute("aria-describedby"), id);
+  await tick();
+  f.move(-1);
+  await tick();
+  assert.equal(f.document.activeElement, a);
+  assert.equal(a.getAttribute("aria-describedby"), id);
+  assert.equal(b.getAttribute("aria-describedby"), "");
+  f.settle(1);
+  assert.equal(await pending, false);
+  assert.equal(field(f, "task"), "task-a");
+  assert.notEqual(status.textContent, "Status: ready");
+  f.settle(2);
+  await tick();
+  assert.equal(status.textContent, "Status: ready");
+  f.emitHistory("missing");
+  assert.equal(a.getAttribute("aria-describedby"), "");
+  assert.equal(b.getAttribute("aria-describedby"), "");
+  assert.equal(status.textContent, "Status: unknown");
+  f.navigator.dispose();
+});
+
 test("unknown history clears previous task, click listeners work and disposal fences late reads", async () => {
   const f = setup();
   const button = f.root.querySelector('[data-task-key="a"]');

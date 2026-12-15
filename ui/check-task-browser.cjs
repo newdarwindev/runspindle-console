@@ -181,9 +181,11 @@ async function check(directory, width, zoom) {
     await page.evaluate(() => history.back());
     await show("a");
     assert(await a.evaluate((element) => document.activeElement === element));
+    await checkFocus(a);
     await page.evaluate(() => history.forward());
     await show("b");
     assert(await b.evaluate((element) => document.activeElement === element));
+    await checkFocus(b);
 
     await page.evaluate(() => {
       history.pushState({ runspindleConsoleTask: "unknown-task" }, "");

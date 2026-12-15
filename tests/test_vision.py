@@ -193,5 +193,70 @@ class VisionTests(unittest.TestCase):
         self.assertFalse(output.exists())
 
 
+class RetainedVisionReceiptTests(unittest.TestCase):
+    """Compare archived files without rendering or approving a baseline."""
+
+    def test_retained_capture_inventory(self) -> None:
+        root = check_vision.ROOT
+        vision = root / "docs/visual/vision"
+        generated = vision / "generated"
+        receipt = json.loads((generated / "evidence.json").read_bytes())
+        self.assertEqual(
+            receipt["reviewer_disposition"], "pending_owner_baseline_approval"
+        )
+        self.assertEqual(receipt["pixel_diff"], "pending_baseline_approval")
+        self.assertEqual(receipt["actual_runtime_ui"], "not_run")
+
+        inputs = {
+            *root.joinpath("docs/product").iterdir(),
+            vision / "reference.html",
+            vision / "scenarios.json",
+            vision / "capture.cjs",
+            vision / "capture-types.d.ts",
+            root / "ui/package-lock.json",
+            root / "tools/check_console_visuals.cjs",
+        }
+        self.assertEqual(
+            set(receipt["inputs"]), {p.relative_to(root).as_posix() for p in inputs}
+        )
+        for source in inputs:
+            with self.subTest(source=source.name):
+                self.assertFalse(source.is_symlink())
+                self.assertEqual(
+                    receipt["inputs"][source.relative_to(root).as_posix()],
+                    check_vision.sha(source),
+                )
+
+        cases = json.loads((vision / "scenarios.json").read_bytes())["cases"]
+        self.assertEqual([row["scenario"] for row in receipt["cases"]], cases)
+        for row in receipt["cases"]:
+            case_id = row["scenario"]["id"]
+            self.assertEqual(
+                [(r["subject"], r["filename"]) for r in row["rows"]],
+                [(s, f"{s}-{case_id}.png") for s in ("reference", "canonical")],
+            )
+        views = {case["id"] for case in cases}
+        self.assertEqual(len(cases), 6)
+        self.assertEqual(len(views), len(cases))
+        views.update({"focus", "hover", "workflow", "long-heading"})
+        names = {
+            f"{subject}-{view}.png"
+            for subject in ("reference", "canonical")
+            for view in views
+        }
+        names.add("contact-sheet.png")
+        self.assertEqual(set(receipt["output_sha256"]), names)
+        self.assertEqual(
+            {p.name for p in generated.iterdir()}, names | {"evidence.json"}
+        )
+        for name in sorted(names):
+            with self.subTest(image=name):
+                image = generated / name
+                self.assertFalse(image.is_symlink())
+                self.assertEqual(
+                    receipt["output_sha256"][name], check_vision.sha(image)
+                )
+
+
 if __name__ == "__main__":
     unittest.main()

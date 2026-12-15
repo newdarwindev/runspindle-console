@@ -1,25 +1,32 @@
 # Issue #68 SRC-010 review state
 
-At Console `origin/main` `e4479e9d6403ad30326987db2ceaf61c5550500d`,
-`python3 tools/check_vision.py --output /srv/builds/cargo/runspindle-console-issue68-vision-check-20261207`
-passed the
-static integrity check for `docs/product/vision.html` (SHA-256
-`39a546f71fce360129b06e4978c589769d79b19a05d14917066dadf0816d41e7`). Its
-receipt explicitly reports `visual_keyboard_zoom: blocked`; it is not a browser
-review.
+The [static checker](../tools/check_vision.py) passed on Console
+`e4479e9d6403ad30326987db2ceaf61c5550500d`. It measured SHA-256
+`39a546f71fce360129b06e4978c589769d79b19a05d14917066dadf0816d41e7`
+for the [vision document](product/vision.html). The checker reports
+`visual_keyboard_zoom` as blocked.
 
-The checked-in `docs/product/SRC-010-lift.json` accounts for all selected page
-sections and records the MIT notice, no diagrams or linked rendering assets,
-the unavailable white-paper destination and the unselected presentation
-exclusion. It says no blanket relicense. The separate independent review records
-21 reproducible captures on Chrome 158, but retains `pending_owner_baseline_approval`
-and leaves physical-keyboard/assistive-technology review outstanding. Those
-older captures are not treated as validation of current source.
+The [public map](product/SRC-010-lift.json) accounts for the selected
+sections, the [MIT notice](product/LICENSE-SRC-010.txt), the unavailable
+white paper and the excluded presentation. The source lists no diagrams
+or linked rendering assets. Original rights remain with their owners.
 
-This machine has Chromium `156.0.8078.47`; the pinned capture harness requires
-Google Chrome `158.0.8127.36`. I did not substitute a different browser and claim
-baseline comparison. A search of `/home/standard` by SRC-010 filename found the
-public lift map and notice copies only; the private source mapping named in #68
-was not located or read. Therefore the remaining source-rights reconciliation,
-current pinned browser capture, approved-reference comparison and owner
-disposition are still pending. Issue #68 remains open.
+## Retained captures
+
+The [capture inventory](visual/vision/generated/evidence.json) records
+Chrome 158.0.8127.36 on macOS arm64 build 26B123. The
+[independent review](visual/vision/independent-review.md) reproduced all
+21 PNGs on Chrome 158.0.8127.38 at
+`f533868a1e0d7b215fce285b9c46c9d81c6e21aa`.
+
+Run `python3 -m unittest discover -s tests -p test_vision.py -v` to compare
+the 16 input digests, six viewport cases and 21 retained PNGs with the
+inventory. This checks the files on disk. A fresh capture still requires
+the [pinned environment](visual/vision/README.md).
+
+## Outstanding review
+
+Issue #68 remains open. The private source map was unavailable for rights
+reconciliation. The current pinned capture, comparison with an approved
+reference, owner disposition, physical keyboard and assistive technology
+review are still pending. The retained captures cover static documents only.

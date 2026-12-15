@@ -15,6 +15,20 @@ import { spawnSync } from "node:child_process";
 /** @type {Array<[string,string,string,string,RegExp]>} */
 const mutations = [
   [
+    "status shared by inactive tasks",
+    "src/navigation.js",
+    'id === selected && status ? statusId : ""',
+    'status ? statusId : ""',
+    /inactive task must not describe the selected observation/,
+  ],
+  [
+    "stale status at focus",
+    "src/navigation.js",
+    "view.update();\n      buttons.get(task.key)?.focus();",
+    "buttons.get(task.key)?.focus();",
+    /focus must not expose the prior ready observation/,
+  ],
+  [
     "duplicate history",
     "src/navigation.js",
     "if (selected === key && !unavailable) return !connecting;",

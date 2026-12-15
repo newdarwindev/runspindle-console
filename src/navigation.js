@@ -1,5 +1,7 @@
 import { createProjectionView } from "./view.js";
 
+let nextStatusId = 1;
+
 /** @typedef {{key: string, label: string, identity: Readonly<Record<string, unknown>>}} Task */
 /** @typedef {{current: () => unknown, push: (key: string) => void, subscribe: (listener: (key: unknown) => void) => (() => void)}} TaskHistory */
 /**
@@ -76,6 +78,13 @@ export function createTaskNavigator(root, { catalog, stream, history }) {
     return state;
   }
   const view = createProjectionView(content, { readState: readSelectedState });
+  const status = content.querySelector('[role="status"]');
+  // Keep detached navigators distinct and avoid IDs already used by the host.
+  /** @type {string} */ let statusId;
+  do {
+    statusId = `task-observation-status-${nextStatusId++}`;
+  } while (document.getElementById?.(statusId));
+  status?.setAttribute("id", statusId);
   /** @type {Map<string, HTMLButtonElement>} */ const buttons = new Map();
   /** @type {Array<() => void>} */ const removers = [];
   /** @type {(() => void) | null} */ let unsubscribe = null;
@@ -90,8 +99,13 @@ export function createTaskNavigator(root, { catalog, stream, history }) {
     unavailable = !task;
     connecting = !!task;
     retryButton.disabled = !task || connecting;
-    for (const [id, button] of buttons)
+    for (const [id, button] of buttons) {
       button.setAttribute("aria-current", id === selected ? "page" : "false");
+      button.setAttribute(
+        "aria-describedby",
+        id === selected && status ? statusId : "",
+      );
+    }
     if (!task) {
       try {
         stream.disconnect();
@@ -102,7 +116,11 @@ export function createTaskNavigator(root, { catalog, stream, history }) {
       view.update();
       return false;
     }
-    if (focus) buttons.get(task.key)?.focus();
+    if (focus) {
+      // Clear the previous projection before focus can expose its status.
+      view.update();
+      buttons.get(task.key)?.focus();
+    }
     message.textContent = "Synthetic task selected. Read-only observation.";
     try {
       if (retry) {

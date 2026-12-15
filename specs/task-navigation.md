@@ -18,6 +18,15 @@ Call `update()` after stream events or clock changes. There are no automatic tim
 
 These tests are **not actual DOM, keyboard, accessibility or visual acceptance**. Existing Chromium startup is blocked by local IPC restrictions; no browser sandbox is bypassed. The existing real-DOM renderer harness does not yet test this navigation shell. Runtime discovery, shared envelopes, backend integration, real desktop viewing, rendered responsive/zoom/keyboard behavior, durable navigation and live/native acceptance remain not implemented/not run. No control, deployment, service or source-lift permission follows from this code.
 
+## Selected task status
+
+Only the selected task button references its own projection status. Before
+moving focus, clear the previous observation. A pending, failed or unknown
+selection must never describe an earlier observation as current. Preserve the
+button's visible name and the existing status region as the single source for
+the accessible description. See [the #66 browser matrix](../docs/issue-66-browser-matrix.md)
+for later synthetic browser and screen-reader evidence and its limits.
+
 ## Explicit observation retry
 
 The named `Retry observation` button and `retryObservation()` API request one fresh
